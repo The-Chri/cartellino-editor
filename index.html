@@ -301,7 +301,7 @@ $('save').onclick=async()=>{
       const prima=S.style;
       for(const st of ['at','br']){if(st===prima)continue;S.style=st;render();d=b64(await zlib(pack()));if(d.length<=4096)break}
       if(d.length>4096){say('Immagine troppo dettagliata per Telegram: prova "Netto" o ingrandisci meno.',true);return}
-      say('Troppi dettagli: ho usato lo stile "'+(S.style==='at'?'Puntini fini':'Retino')+'".');store();
+      say('Troppi dettagli: ho usato lo stile "'+(S.style==='at'?'Puntini':'Retino')+'".');store();
     }
     tg.sendData(d);
   }catch(e){say('Invio non riuscito: '+(e&&e.message||e),true)}
