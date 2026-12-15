@@ -32,6 +32,7 @@ header p{margin:6px 0 0;opacity:.92;max-width:60ch}
 .scr canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
 .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#3c3644;padding:10px}
 .empty b{display:block;font-size:18px}
+.empty[hidden]{display:none}
 .hint{font-size:13px;color:#6b647a;text-align:center;margin:10px 0 0}
 </style>
 <header><div class="in">
@@ -93,10 +94,13 @@ input[type=text]{min-height:44px;border-radius:12px;border:2px solid var(--line)
 
 <section class="box">
 <h2>Toni e puntini</h2>
-<div class="seg" role="group" aria-label="Stile"><button id="sfs" class="on">Puntini</button><button id="sat">Puntini fini</button><button id="sbr">Retino</button><button id="sth">Netto</button></div>
+<div class="seg" role="group" aria-label="Stile"><button id="sat" class="on">Puntini</button><button id="sfs">Sfumato</button><button id="sbr">Retino</button><button id="sth">Netto</button></div>
 <label class="chk"><input type="checkbox" id="auto" checked> Contrasto automatico</label>
-<label class="sl"><span>Luminosità <output id="bo">0</output></span><input type="range" id="bri" min="-100" max="100" value="0"></label>
-<label class="sl"><span>Contrasto <output id="co">0</output></span><input type="range" id="con" min="-60" max="150" value="0"></label>
+<label class="sl"><span>Luminosità <output id="bo">0</output></span><input type="range" id="bri" min="-50" max="50" value="0"></label>
+<label class="sl"><span>Contrasto <output id="co">0</output></span><input type="range" id="con" min="-50" max="50" value="0"></label>
+<label class="sl"><span>Toni medi (schiarisci i volti) <output id="go">0</output></span><input type="range" id="gam" min="-50" max="50" value="0"></label>
+<label class="sl"><span>Nitidezza <output id="no">60</output></span><input type="range" id="sha" min="0" max="100" value="60"></label>
+<div class="row"><button class="btn" id="cmp">Tieni premuto: foto originale</button><button class="btn" id="tdef">Toni predefiniti</button></div>
 <label class="sl" id="thrl" hidden><span>Soglia <output id="to">128</output></span><input type="range" id="thr" min="20" max="235" value="128"></label>
 </section>
 
@@ -125,12 +129,12 @@ const $=id=>document.getElementById(id);
 const pv=$('pv'),scr=$('scr'),tag=$('tag'),msg=$('msg');
 const wc=document.createElement('canvas'),wx=wc.getContext('2d',{willReadFrequently:true});
 const tc=document.createElement('canvas'),tx=tc.getContext('2d',{willReadFrequently:true});
-const DEF={orient:'h',rot:0,mir:false,inv:false,fit:'fill',zoom:100,px:0,py:0,bri:0,con:0,auto:true,style:'fs',thr:128,text:'',tpos:'none',tsize:18,flip:false};
+const DEF={orient:'h',rot:0,mir:false,inv:false,fit:'fill',zoom:100,px:0,py:0,bri:0,con:0,gam:0,sha:60,auto:true,style:'at',thr:128,text:'',tpos:'none',tsize:18,flip:false};
 let S={...DEF};
-try{const o=JSON.parse(localStorage.getItem('cartellino')||'{}');S={...DEF,...o,px:0,py:0}}catch(e){}
-let img=null,bits=null,W=250,H=122;
+try{const o=JSON.parse(localStorage.getItem('cartellino2')||'{}');S={...DEF,...o,px:0,py:0}}catch(e){}
+let img=null,bits=null,W=250,H=122,showOrig=false;
 
-const store=()=>{try{const {px,py,...o}=S;localStorage.setItem('cartellino',JSON.stringify(o))}catch(e){}};
+const store=()=>{try{const {px,py,...o}=S;localStorage.setItem('cartellino2',JSON.stringify(o))}catch(e){}};
 const say=(t,err)=>{msg.textContent=t;msg.className=err?'err':''};
 
 function render(){
@@ -150,14 +154,22 @@ function render(){
   }
   const d=wx.getImageData(0,0,W,H).data;
   for(let i=0;i<N;i++)L[i]=0.299*d[4*i]+0.587*d[4*i+1]+0.114*d[4*i+2];
-  if(img&&S.auto){
-    const h=new Uint32Array(256);for(let i=0;i<N;i++)h[L[i]|0]++;
-    const lim=N/50;let lo=0,hi=255,a=0;
+  // nitidezza (maschera di contrasto): a 250x122 aiuta tanto a riconoscere i volti
+  if(img&&S.sha>0){const B=new Float32Array(N),a=S.sha/50;
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){let t=0,c=0;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X>=0&&X<W&&Y>=0&&Y<H){t+=L[Y*W+X];c++}}B[y*W+x]=t/c}
+    for(let i=0;i<N;i++)L[i]+=a*(L[i]-B[i])}
+  if(img&&S.auto){                                   // livelli automatici, tagliando solo l'1% agli estremi
+    const h=new Uint32Array(256);for(let i=0;i<N;i++)h[Math.max(0,Math.min(255,L[i]|0))]++;
+    const lim=N/100;let lo=0,hi=255,a=0;
     while(lo<255&&(a+=h[lo])<lim)lo++;a=0;while(hi>0&&(a+=h[hi])<lim)hi--;
-    if(hi>lo)for(let i=0;i<N;i++)L[i]=(L[i]-lo)*255/(hi-lo);
+    if(hi-lo>20)for(let i=0;i<N;i++)L[i]=(L[i]-lo)*255/(hi-lo);
   }
-  const k=1+S.con/100;
-  for(let i=0;i<N;i++){let v=(L[i]-128)*k+128+S.bri;if(S.inv)v=255-v;L[i]=v<0?0:v>255?255:v}
+  const k=1+S.con/60,g=Math.pow(2,-S.gam/50);     // contrasto morbido e curva dei toni medi
+  for(let i=0;i<N;i++){let v=Math.max(0,Math.min(255,L[i]))/255;v=Math.pow(v,g);v=(v-.5)*k+.5+S.bri/150;
+    if(S.inv)v=1-v;L[i]=v<0?0:v>1?255:v*255}
+  if(showOrig){const px=pv.getContext('2d'),id=px.createImageData(W,H);
+    for(let i=0;i<N;i++){const v=L[i];id.data.set([v,v,v,255],4*i)}px.putImageData(id,0,0);sync();return}
   bits=new Uint8Array(N);
   if(S.style==='th'){for(let i=0;i<N;i++)bits[i]=L[i]<S.thr?1:0}
   else if(S.style==='br'){const B=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
@@ -195,6 +207,7 @@ function sync(){
   on('tn',S.tpos==='none');on('tt',S.tpos==='top');on('tb',S.tpos==='bottom');
   $('zoom').value=S.zoom;$('zo').textContent=S.zoom+'%';
   $('bri').value=S.bri;$('bo').textContent=S.bri;$('con').value=S.con;$('co').textContent=S.con;
+  $('gam').value=S.gam;$('go').textContent=S.gam;$('sha').value=S.sha;$('no').textContent=S.sha;
   $('thr').value=S.thr;$('to').textContent=S.thr;$('thrl').hidden=S.style!=='th';
   $('auto').checked=S.auto;$('flip').checked=S.flip;$('txt').value=S.text;
   $('tsz').value=S.tsize;$('so').textContent=S.tsize;
@@ -233,6 +246,11 @@ $('tt').onclick=()=>set({tpos:'top'});
 $('tb').onclick=()=>set({tpos:'bottom'});
 $('zoom').oninput=e=>set({zoom:+e.target.value});
 $('bri').oninput=e=>set({bri:+e.target.value});
+$('gam').oninput=e=>set({gam:+e.target.value});
+$('sha').oninput=e=>set({sha:+e.target.value});
+$('tdef').onclick=()=>set({bri:0,con:0,gam:0,sha:60,auto:true,style:'at'});
+const cmp=$('cmp'),on1=e=>{e.preventDefault();showOrig=true;render()},off1=()=>{if(showOrig){showOrig=false;render()}};
+cmp.onpointerdown=on1;cmp.onpointerup=cmp.onpointerleave=cmp.onpointercancel=off1;cmp.oncontextmenu=e=>e.preventDefault();
 $('con').oninput=e=>set({con:+e.target.value});
 $('thr').oninput=e=>set({thr:+e.target.value});
 $('tsz').oninput=e=>set({tsize:+e.target.value});
