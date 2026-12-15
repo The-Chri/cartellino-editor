@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartellino</title>
+<meta name="description" content="Editor per preparare un'immagine per un piccolo schermo e-ink da 250x122 pixel in bianco e nero. Si sceglie una foto, la si ruota, specchia, inverte, sposta e ingrandisce, si sceglie il tipo di puntinatura e si può aggiungere una scritta. L'anteprima mostra il risultato a punti come sullo schermo vero e si salva un piccolo file da mandare al bot Telegram del cartellino.">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141118);--ink:light-dark(#16131c,#f1edf7);--mute:light-dark(#5f5870,#b3abc2);--line:light-dark(#e3dcef,#2e2738);--card:light-dark(#f6f2fc,#1d1823);--acc:#8E5BD6;--acc2:light-dark(#6c3fb5,#b892f0);--paper:#e8e6df;--dot:#1b1b1d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--acc);color:#fff;padding:22px 16px 92px}
+header .in{max-width:980px;margin:0 auto}
+header h1{font-size:clamp(32px,7vw,48px)}
+header p{margin:6px 0 0;opacity:.92;max-width:60ch}
+.stage{max-width:980px;margin:-76px auto 0;padding:0 16px}
+.tag{background:#fff;border-radius:22px;padding:16px;box-shadow:0 10px 30px rgb(40 10 80/.25);border:3px solid var(--acc);margin:0 auto;position:relative}
+.tag.h{max-width:640px}.tag.v{max-width:300px}
+.scr{background:var(--paper);border-radius:6px;overflow:hidden;position:relative;touch-action:none;cursor:grab}
+.scr canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#3c3644;padding:10px}
+.empty b{display:block;font-size:18px}
+.hint{font-size:13px;color:#6b647a;text-align:center;margin:10px 0 0}
+</style>
+<header><div class="in">
+<h1>Cartellino</h1>
+<p>Scegli una foto, sistemala come la vuoi e salvala: poi la mandi al bot e compare sullo schermo e-ink.</p>
+</div></header>
+<div class="stage">
+<div class="tag h" id="tag">
+<div class="scr" id="scr"><canvas id="pv" width="250" height="122"></canvas>
+<div class="empty" id="empty"><div><b>Nessuna foto</b>Tocca "Scegli foto" qui sotto, trascinala qui o incollala</div></div></div>
+<p class="hint" id="hint">Trascina per spostare · rotella o due dita per ingrandire</p>
+</div>
+</div>
+
+<style>
+main{max-width:980px;margin:0 auto;padding:22px 16px 40px;display:grid;gap:18px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:2px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--acc)}
+.btn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.big{background:var(--acc);border-color:var(--acc);color:#fff;font-size:18px;min-height:56px;padding:0 24px}
+.big:disabled{opacity:.5;cursor:not-allowed}
+.seg{display:inline-flex;border:2px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{min-height:40px;padding:0 14px;border:0;background:var(--card);cursor:pointer;font-weight:600}
+.seg button.on{background:var(--acc);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
+.box{border:2px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:14px;align-content:start}
+.box h2{font-size:20px}
+label.sl{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+label.sl span{display:flex;justify-content:space-between}
+label.sl output{color:var(--ink);font-weight:700}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+input[type=text]{min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px;width:100%}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px;min-height:32px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.send{border-radius:16px;background:var(--card);padding:18px;display:grid;gap:12px}
+.send ol{margin:0;padding-left:20px;color:var(--mute)}
+#msg{font-weight:600;min-height:1.5em}
+#msg.err{color:#c4314b}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+</style>
+<main>
+<div class="row">
+<label class="btn big" for="file">Scegli foto</label><input type="file" id="file" accept="image/*">
+<div class="seg" role="group" aria-label="Orientamento"><button id="oh" class="on">Orizzontale</button><button id="ov">Verticale</button></div>
+<button class="btn" id="rot">↻ Ruota foto</button>
+<button class="btn" id="mir">⇋ Specchia</button>
+<button class="btn" id="inv">◐ Inverti</button>
+<button class="btn" id="reset">Ricomincia</button>
+</div>
+
+<div class="grid">
+<section class="box">
+<h2>Inquadratura</h2>
+<div class="seg" role="group" aria-label="Adatta"><button id="ff" class="on">Riempi</button><button id="fc">Foto intera</button></div>
+<label class="sl"><span>Zoom <output id="zo">100%</output></span><input type="range" id="zoom" min="50" max="400" value="100"></label>
+<button class="btn" id="center">Centra</button>
+</section>
+
+<section class="box">
+<h2>Toni e puntini</h2>
+<div class="seg" role="group" aria-label="Stile"><button id="sfs" class="on">Puntini</button><button id="sat">Puntini fini</button><button id="sbr">Retino</button><button id="sth">Netto</button></div>
+<label class="chk"><input type="checkbox" id="auto" checked> Contrasto automatico</label>
+<label class="sl"><span>Luminosità <output id="bo">0</output></span><input type="range" id="bri" min="-100" max="100" value="0"></label>
+<label class="sl"><span>Contrasto <output id="co">0</output></span><input type="range" id="con" min="-60" max="150" value="0"></label>
+<label class="sl" id="thrl" hidden><span>Soglia <output id="to">128</output></span><input type="range" id="thr" min="20" max="235" value="128"></label>
+</section>
+
+<section class="box">
+<h2>Scritta</h2>
+<input type="text" id="txt" maxlength="60" placeholder="Es. Buongiorno!">
+<div class="seg" role="group" aria-label="Posizione scritta"><button id="tn" class="on">Nessuna</button><button id="tt">Sopra</button><button id="tb">Sotto</button></div>
+<label class="sl"><span>Grandezza <output id="so">18</output></span><input type="range" id="tsz" min="10" max="40" value="18"></label>
+</section>
+</div>
+
+<section class="send">
+<h2>Manda al cartellino</h2>
+<div class="row">
+<button class="btn big" id="save" disabled>Invia al cartellino</button>
+<label class="chk"><input type="checkbox" id="flip"> Capovolgi (se sullo schermo esce sottosopra)</label>
+</div>
+<p id="msg"></p>
+<p id="how">Premi "Invia al cartellino": l'immagine arriva al bot. Poi premi RST sul cartellino o aspetta il prossimo controllo.</p>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const pv=$('pv'),scr=$('scr'),tag=$('tag'),msg=$('msg');
+const wc=document.createElement('canvas'),wx=wc.getContext('2d',{willReadFrequently:true});
+const tc=document.createElement('canvas'),tx=tc.getContext('2d',{willReadFrequently:true});
+const DEF={orient:'h',rot:0,mir:false,inv:false,fit:'fill',zoom:100,px:0,py:0,bri:0,con:0,auto:true,style:'fs',thr:128,text:'',tpos:'none',tsize:18,flip:false};
+let S={...DEF};
+try{const o=JSON.parse(localStorage.getItem('cartellino')||'{}');S={...DEF,...o,px:0,py:0}}catch(e){}
+let img=null,bits=null,W=250,H=122;
+
+const store=()=>{try{const {px,py,...o}=S;localStorage.setItem('cartellino',JSON.stringify(o))}catch(e){}};
+const say=(t,err)=>{msg.textContent=t;msg.className=err?'err':''};
+
+function render(){
+  W=S.orient==='h'?250:122;H=S.orient==='h'?122:250;
+  wc.width=tc.width=pv.width=W;wc.height=tc.height=pv.height=H;
+  tag.className='tag '+S.orient;
+  wx.fillStyle='#fff';wx.fillRect(0,0,W,H);
+  const N=W*H,L=new Float32Array(N);
+  if(img){
+    const sw=S.rot%180?img.height:img.width,sh=S.rot%180?img.width:img.height;
+    const base=S.fit==='fill'?Math.max(W/sw,H/sh):Math.min(W/sw,H/sh);
+    const s=base*S.zoom/100;
+    wx.save();wx.imageSmoothingEnabled=true;wx.imageSmoothingQuality='high';
+    wx.translate(W/2+S.px,H/2+S.py);if(S.mir)wx.scale(-1,1);wx.rotate(S.rot*Math.PI/180);
+    wx.drawImage(img,-img.width*s/2,-img.height*s/2,img.width*s,img.height*s);
+    wx.restore();
+  }
+  const d=wx.getImageData(0,0,W,H).data;
+  for(let i=0;i<N;i++)L[i]=0.299*d[4*i]+0.587*d[4*i+1]+0.114*d[4*i+2];
+  if(img&&S.auto){
+    const h=new Uint32Array(256);for(let i=0;i<N;i++)h[L[i]|0]++;
+    const lim=N/50;let lo=0,hi=255,a=0;
+    while(lo<255&&(a+=h[lo])<lim)lo++;a=0;while(hi>0&&(a+=h[hi])<lim)hi--;
+    if(hi>lo)for(let i=0;i<N;i++)L[i]=(L[i]-lo)*255/(hi-lo);
+  }
+  const k=1+S.con/100;
+  for(let i=0;i<N;i++){let v=(L[i]-128)*k+128+S.bri;if(S.inv)v=255-v;L[i]=v<0?0:v>255?255:v}
+  bits=new Uint8Array(N);
+  if(S.style==='th'){for(let i=0;i<N;i++)bits[i]=L[i]<S.thr?1:0}
+  else if(S.style==='br'){const B=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;bits[i]=L[i]<B[(y&3)*4+(x&3)]*16+8?1:0}}
+  else if(S.style==='fs'){
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,o=L[i],n=o<128?0:255,e=o-n;bits[i]=n?0:1;
+      if(x+1<W)L[i+1]+=e*7/16;if(y+1<H){if(x)L[i+W-1]+=e*3/16;L[i+W]+=e*5/16;if(x+1<W)L[i+W+1]+=e/16}}
+  }else{
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,o=L[i],n=o<128?0:255,e=(o-n)/8;bits[i]=n?0:1;
+      [[1,0],[2,0],[-1,1],[0,1],[1,1],[0,2]].forEach(([dx,dy])=>{const X=x+dx,Y=y+dy;if(X>=0&&X<W&&Y<H)L[Y*W+X]+=e})}
+  }
+  if(S.text.trim()&&S.tpos!=='none'){
+    let fs=S.tsize;tx.clearRect(0,0,W,H);
+    do{tx.font=`800 ${fs}px Archivo, sans-serif`}while(tx.measureText(S.text).width>W-6&&--fs>8);
+    const band=Math.round(fs*1.35),y0=S.tpos==='top'?0:H-band;
+    for(let y=y0;y<y0+band;y++)for(let x=0;x<W;x++)bits[y*W+x]=S.inv?1:0;
+    tx.fillStyle='#000';tx.textAlign='center';tx.textBaseline='middle';
+    tx.fillText(S.text,W/2,y0+band/2+1);
+    const t=tx.getImageData(0,0,W,H).data;
+    for(let i=0;i<N;i++)if(t[4*i+3]>110)bits[i]=S.inv?0:1;
+  }
+  const px=pv.getContext('2d'),id=px.createImageData(W,H);
+  for(let i=0;i<N;i++){const c=bits[i]?[27,27,29]:[232,230,223];id.data.set([c[0],c[1],c[2],255],4*i)}
+  px.putImageData(id,0,0);
+  $('empty').hidden=!!(img||(S.text.trim()&&S.tpos!=='none'));
+  $('save').disabled=$('empty').hidden===false;
+  sync();
+}
+
+function sync(){
+  const on=(id,v)=>$(id).classList.toggle('on',v);
+  on('oh',S.orient==='h');on('ov',S.orient==='v');on('mir',S.mir);on('inv',S.inv);
+  on('ff',S.fit==='fill');on('fc',S.fit==='contain');
+  on('sfs',S.style==='fs');on('sat',S.style==='at');on('sbr',S.style==='br');on('sth',S.style==='th');
+  on('tn',S.tpos==='none');on('tt',S.tpos==='top');on('tb',S.tpos==='bottom');
+  $('zoom').value=S.zoom;$('zo').textContent=S.zoom+'%';
+  $('bri').value=S.bri;$('bo').textContent=S.bri;$('con').value=S.con;$('co').textContent=S.con;
+  $('thr').value=S.thr;$('to').textContent=S.thr;$('thrl').hidden=S.style!=='th';
+  $('auto').checked=S.auto;$('flip').checked=S.flip;$('txt').value=S.text;
+  $('tsz').value=S.tsize;$('so').textContent=S.tsize;
+}
+const set=o=>{Object.assign(S,o);store();render()};
+
+async function load(file){
+  if(!file)return;
+  say('Apro la foto…');
+  try{
+    let b;
+    try{b=await createImageBitmap(file)}catch(e){
+      b=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=URL.createObjectURL(file)})}
+    img=b;S.px=0;S.py=0;S.zoom=100;S.rot=0;render();say('');
+  }catch(e){say('Questo formato non lo apre il tuo browser. Prova a salvare la foto come JPEG o PNG.',true)}
+}
+$('file').onchange=e=>load(e.target.files[0]);
+scr.ondragover=e=>e.preventDefault();
+scr.ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])};
+document.addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(f)load(f)});
+
+$('oh').onclick=()=>set({orient:'h',px:0,py:0});
+$('ov').onclick=()=>set({orient:'v',px:0,py:0});
+$('rot').onclick=()=>set({rot:(S.rot+90)%360,px:0,py:0});
+$('mir').onclick=()=>set({mir:!S.mir});
+$('inv').onclick=()=>set({inv:!S.inv});
+$('ff').onclick=()=>set({fit:'fill'});
+$('fc').onclick=()=>set({fit:'contain'});
+$('center').onclick=()=>set({px:0,py:0});
+$('sfs').onclick=()=>set({style:'fs'});
+$('sat').onclick=()=>set({style:'at'});
+$('sth').onclick=()=>set({style:'th'});
+$('sbr').onclick=()=>set({style:'br'});
+$('tn').onclick=()=>set({tpos:'none'});
+$('tt').onclick=()=>set({tpos:'top'});
+$('tb').onclick=()=>set({tpos:'bottom'});
+$('zoom').oninput=e=>set({zoom:+e.target.value});
+$('bri').oninput=e=>set({bri:+e.target.value});
+$('con').oninput=e=>set({con:+e.target.value});
+$('thr').oninput=e=>set({thr:+e.target.value});
+$('tsz').oninput=e=>set({tsize:+e.target.value});
+$('auto').onchange=e=>set({auto:e.target.checked});
+$('flip').onchange=e=>set({flip:e.target.checked});
+$('txt').oninput=e=>set({text:e.target.value,tpos:S.tpos==='none'&&e.target.value?'bottom':S.tpos});
+$('reset').onclick=()=>{img=null;$('file').value='';S={...DEF};store();render();say('')};
+
+const pts=new Map();let pinch=0;
+scr.onpointerdown=e=>{scr.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY])};
+scr.onpointermove=e=>{
+  if(!pts.has(e.pointerId)||!img)return;
+  const [ox,oy]=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pts.size===2){const [a,b]=[...pts.values()],dd=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    if(pinch)S.zoom=Math.max(50,Math.min(400,Math.round(S.zoom*dd/pinch)));pinch=dd;render();return}
+  const f=W/scr.clientWidth;S.px+=(e.clientX-ox)*f;S.py+=(e.clientY-oy)*f;render();
+};
+scr.onpointerup=scr.onpointercancel=e=>{pts.delete(e.pointerId);pinch=0;store()};
+scr.onwheel=e=>{if(!img)return;e.preventDefault();set({zoom:Math.max(50,Math.min(400,S.zoom+(e.deltaY<0?10:-10)))})};
+
+function pack(){
+  let q=bits;
+  if(S.orient==='v'){q=new Uint8Array(250*122);
+    for(let y=0;y<122;y++)for(let x=0;x<250;x++)q[y*250+x]=bits[(249-x)*122+y]}
+  if(S.flip){const r=new Uint8Array(q.length);for(let i=0;i<q.length;i++)r[i]=q[q.length-1-i];q=r}
+  const out=new Uint8Array(4000);let k=0;
+  for(let y=0;y<250;y++){const col=249-y;
+    for(let xb=0;xb<16;xb++){let v=0;
+      for(let j=0;j<8;j++){const r=xb*8+j;v=(v<<1)|(r<122&&q[r*250+col]?1:0)}
+      out[k++]=v}}
+  return out;
+}
+
+const tg=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;
+if(tg){tg.ready();tg.expand()}
+else $('how').textContent='Apri questa pagina dal tasto "Apri editor" nella chat del bot: da qui puoi solo scaricare il file cartellino.txt e mandarlo al bot come File.';
+async function zlib(u8){const st=new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'));return new Uint8Array(await new Response(st).arrayBuffer())}
+const b64=u8=>{let t='';for(let i=0;i<u8.length;i+=8192)t+=String.fromCharCode(...u8.subarray(i,i+8192));return btoa(t)};
+$('save').onclick=async()=>{
+  if(!tg){
+    const p=pack(),f=new Uint8Array(4004);f.set([67,82,84,49]);f.set(p,4);
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([f]));a.download='cartellino.txt';a.click();
+    say('Scaricato cartellino.txt: mandalo al bot come File.');return}
+  try{
+    let d=b64(await zlib(pack()));
+    if(d.length>4096){
+      const prima=S.style;
+      for(const st of ['at','br']){if(st===prima)continue;S.style=st;render();d=b64(await zlib(pack()));if(d.length<=4096)break}
+      if(d.length>4096){say('Immagine troppo dettagliata per Telegram: prova "Netto" o ingrandisci meno.',true);return}
+      say('Troppi dettagli: ho usato lo stile "'+(S.style==='at'?'Puntini fini':'Retino')+'".');store();
+    }
+    tg.sendData(d);
+  }catch(e){say('Invio non riuscito: '+(e&&e.message||e),true)}
+};
+
+render();
+}
+</script>
+</body>
+</html>
