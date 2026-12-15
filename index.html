@@ -266,7 +266,8 @@ function pack(){
   return out;
 }
 
-const tg=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;
+// Dal tasto della tastiera initData e' vuoto: basta che la piattaforma sia nota
+const tg=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.platform&&Telegram.WebApp.platform!=='unknown'?Telegram.WebApp:null;
 if(tg){tg.ready();tg.expand()}
 else $('how').textContent='Apri questa pagina dal tasto "Apri editor" nella chat del bot: da qui puoi solo scaricare il file cartellino.txt e mandarlo al bot come File.';
 async function zlib(u8){const st=new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'));return new Uint8Array(await new Response(st).arrayBuffer())}
